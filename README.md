@@ -52,17 +52,31 @@ wrangler login
 wrangler deploy              # prints your URL, e.g. https://pdfwhen.<you>.workers.dev
 ```
 
-**2 — Open the page** at `https://<you>.github.io/pdfwhen/`, click **⚙ API**, and
-paste your `*.workers.dev` URL (saved in your browser). You can also share a
+**2 — Use it.** For personal use, open `https://<you>.github.io/pdfwhen/`, click
+**⚙ API**, and paste your `*.workers.dev` URL (saved in your browser). Or share a
 pre-configured link: `…/pdfwhen/?api=https://pdfwhen.<you>.workers.dev`.
 
-That's it — the page is static, the Worker is serverless, no server to run.
+**3 — Make it public (zero-config for visitors).** So nobody has to paste a URL:
+
+- In `docs/index.html`, set `DEFAULT_API` to your Worker URL:
+  `var DEFAULT_API = "https://pdfwhen.<you>.workers.dev";` — commit + push.
+- In `worker.js`, make sure your Pages origin is in `ALLOWED_ORIGINS`
+  (`https://<you>.github.io` is there by default), then `wrangler deploy` again.
+
+Now anyone can visit the page and use it — no setup.
 
 | Piece | File | Role |
 |---|---|---|
-| Static UI | `docs/index.html` | the page (GitHub Pages) |
+| Static UI | `docs/index.html` | the page (GitHub Pages); `DEFAULT_API` = your Worker |
 | Edge backend | `worker.js` + `wrangler.toml` | fetches + parses the PDF |
 | Worker API | `GET <worker>/?url=<pdf>` | JSON result (CORS-enabled) |
+
+> **Running a public Worker responsibly.** It fetches URLs on **your** Cloudflare
+> account and quota (free tier ≈ 100k requests/day). It's hardened to reduce abuse:
+> it **refuses private/internal/loopback addresses** (basic SSRF guard), **caps the
+> download** at 16 MB, and **locks CORS** to the origins in `ALLOWED_ORIGINS` so
+> other websites can't use it as a free backend from a browser. For heavier traffic,
+> add a rate limit (Cloudflare's Rate Limiting binding or WAF rules).
 
 ---
 

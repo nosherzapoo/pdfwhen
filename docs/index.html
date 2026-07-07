@@ -81,10 +81,13 @@
     producing software, and <code>Last-Modified</code> isn't sent by every server.</p>
 </div>
 <script>
+  // Set DEFAULT_API to your deployed Worker URL to make the page PUBLIC /
+  // zero-config (visitors don't need the ⚙ step). Leave "" for personal use.
+  var DEFAULT_API = "";
   var API_KEY = "pdfwhen_api";
   var params = new URLSearchParams(location.search);
   if (params.get("api")) localStorage.setItem(API_KEY, params.get("api").trim());
-  function getApi(){ return (localStorage.getItem(API_KEY) || "").trim(); }
+  function getApi(){ return (localStorage.getItem(API_KEY) || DEFAULT_API || "").trim(); }
 
   var out=document.getElementById("out"), go=document.getElementById("go"),
       f=document.getElementById("f"), cfgCard=document.getElementById("cfgCard"),

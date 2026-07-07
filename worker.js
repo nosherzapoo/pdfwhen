@@ -14,19 +14,55 @@
  */
 
 const USER_AGENT = "pdfwhen/0.1 (+https://github.com/nosherzapoo/pdfwhen)";
-const MAX_BYTES = 24 * 1024 * 1024; // cap how much of a PDF we read (24 MB)
+const MAX_BYTES = 16 * 1024 * 1024; // cap how much of a PDF we read (16 MB)
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
-};
+// Public hardening: only these origins may call the Worker from a browser. Add
+// your Pages origin here (and localhost for dev). Others get the first entry,
+// which their browser will reject as a cross-origin mismatch. (curl ignores CORS,
+// so this limits web embedding/abuse, not the API itself — that's what the
+// host-blocking + size cap below are for.)
+const ALLOWED_ORIGINS = [
+  "https://nosherzapoo.github.io",
+  "http://localhost:8000",
+  "http://127.0.0.1:8000",
+];
 
-function json(obj, status = 200) {
+function corsHeaders(request) {
+  const o = request.headers.get("Origin");
+  const allow = ALLOWED_ORIGINS.includes(o) ? o : ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allow,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
+  };
+}
+
+function json(obj, status, request) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS },
+    headers: { "Content-Type": "application/json", ...corsHeaders(request) },
   });
+}
+
+// Refuse internal / private / loopback / link-local targets (basic SSRF guard).
+export function isBlockedHost(hostname) {
+  const host = (hostname || "").toLowerCase();
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal"))
+    return true;
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) {
+    const a = +m[1], b = +m[2];
+    if (a === 0 || a === 10 || a === 127) return true;          // this-net / private / loopback
+    if (a === 169 && b === 254) return true;                    // link-local (incl. metadata)
+    if (a === 172 && b >= 16 && b <= 31) return true;           // private
+    if (a === 192 && b === 168) return true;                    // private
+    if (a === 100 && b >= 64 && b <= 127) return true;          // CGNAT
+  }
+  if (host === "[::1]" || host.startsWith("[fc") || host.startsWith("[fd") ||
+      host.startsWith("[fe80")) return true;                    // IPv6 loopback / ULA / link-local
+  return false;
 }
 
 // --- PDF date "D:YYYYMMDDHHmmSS+HH'mm'" -> ISO 8601 string (or null) ----------
@@ -142,17 +178,23 @@ export async function inspect(target) {
 export default {
   async fetch(request) {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS });
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
     const target = new URL(request.url).searchParams.get("url");
-    if (!target) return json({ error: "missing ?url= parameter" }, 400);
+    if (!target) return json({ error: "missing ?url= parameter" }, 400, request);
     if (!/^https?:\/\//i.test(target)) {
-      return json({ error: "url must start with http:// or https://" }, 400);
+      return json({ error: "url must start with http:// or https://" }, 400, request);
+    }
+    let host;
+    try { host = new URL(target).hostname; }
+    catch (e) { return json({ error: "invalid url" }, 400, request); }
+    if (isBlockedHost(host)) {
+      return json({ error: "refusing to fetch a private/internal address" }, 400, request);
     }
     try {
-      return json(await inspect(target));
+      return json(await inspect(target), 200, request);
     } catch (e) {
-      return json({ url: target, error: String(e && e.message || e) }, 200);
+      return json({ url: target, error: String(e && e.message || e) }, 200, request);
     }
   },
 };
