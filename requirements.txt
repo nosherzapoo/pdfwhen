@@ -1,0 +1,6 @@
+# pdfwhen has NO required third-party dependencies — Python 3.10+ stdlib only.
+#
+# Optional: install pypdf to improve metadata extraction for PDFs that store
+# their info dictionary inside compressed object streams.
+#
+#   pip install pypdf
