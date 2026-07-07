@@ -14,27 +14,55 @@ These often differ (a document authored months before it was posted), so you get
 
 ---
 
-## Web UI
+There are **two ways** to run the web UI: a zero-setup **local** server, or a
+**hosted static** page (GitHub Pages) backed by a Cloudflare Worker.
+
+> **Why a browser alone can't do this:** a page can't fetch arbitrary PDF hosts
+> directly — they don't send CORS headers — and reading `Last-Modified` needs the
+> request to succeed. So the fetch always runs **somewhere server-side**: either a
+> local Python server, or a Cloudflare Worker at the edge.
+
+## Web UI — run locally
 
 ```bash
 python3 server.py            # then open http://127.0.0.1:8000
 python3 server.py --port 9000
 ```
 
-Paste a PDF link, hit **Check**, and you get a clean two-card result: the server's
-`Last-Modified` and the document's own created/modified dates.
+Paste a PDF link, hit **Check**, and you get a clean two-card result. The page
+talks only to its own `/api` endpoint (same origin), which does the work.
 
-> **Why it needs a local server (not a static page):** a browser can't fetch
-> arbitrary PDF hosts directly — they don't send CORS headers — and reading
-> `Last-Modified` needs the request to succeed. So the fetch runs **server-side**.
-> The page talks only to its own `/api` endpoint (same origin), which does the work.
-
-### Endpoints
 | Route | Purpose |
 |---|---|
 | `GET /` | the UI |
 | `GET /api?url=<pdf>` | JSON result from `pdf_when()` |
 | `GET /health` | `ok` |
+
+## Deploy the hosted static version
+
+A **static** page on GitHub Pages + a **Cloudflare Worker** (free) that does the
+fetch at the edge. The Worker (`worker.js`) is a faithful JS port of `pdf_when()`
+and returns permissive CORS headers, so the static page can call it directly.
+
+**1 — Deploy the Worker** (needs a free Cloudflare account):
+
+```bash
+npm install -g wrangler      # or use: npx wrangler ...
+wrangler login
+wrangler deploy              # prints your URL, e.g. https://pdfwhen.<you>.workers.dev
+```
+
+**2 — Open the page** at `https://<you>.github.io/pdfwhen/`, click **⚙ API**, and
+paste your `*.workers.dev` URL (saved in your browser). You can also share a
+pre-configured link: `…/pdfwhen/?api=https://pdfwhen.<you>.workers.dev`.
+
+That's it — the page is static, the Worker is serverless, no server to run.
+
+| Piece | File | Role |
+|---|---|---|
+| Static UI | `docs/index.html` | the page (GitHub Pages) |
+| Edge backend | `worker.js` + `wrangler.toml` | fetches + parses the PDF |
+| Worker API | `GET <worker>/?url=<pdf>` | JSON result (CORS-enabled) |
 
 ---
 
@@ -103,7 +131,8 @@ their info dictionary in compressed object streams (auto-used if present).
 ## Tests
 
 ```bash
-python3 -m pytest -q       # offline: exercises the date/metadata parsing
+python3 -m pytest -q       # Python core: date/metadata parsing (offline)
+node test_worker.mjs       # Worker port: pure fns + live end-to-end vs real PDFs
 ```
 
 ---

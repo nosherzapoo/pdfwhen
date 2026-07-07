@@ -1,0 +1,12 @@
+{
+  "name": "pdfwhen-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker backend for pdfwhen (PDF upload/modify-time inspector)",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "test": "node test_worker.mjs"
+  }
+}
